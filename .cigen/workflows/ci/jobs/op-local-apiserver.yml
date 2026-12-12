@@ -1,0 +1,14 @@
+inputs:
+- '@server'
+- operator/**
+modules:
+- java:
+    version: '25'
+github:
+  name: Test local apiserver
+  timeout-minutes: 60
+steps:
+- name: Test operator running locally
+  run: './mvnw install -Poperator -pl :keycloak-operator -am
+
+    '

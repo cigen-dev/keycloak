@@ -1,0 +1,7 @@
+extends: it
+needs: [build]
+github: { name: Test Framework, timeout-minutes: 30 }
+steps:
+  - it_setup
+  - run: ./mvnw package -f test-framework/pom.xml
+  - run: KC_TEST_SERVER=embedded ./mvnw package -f test-framework/tests/pom.xml -Dtest=CustomConfigTest,RunOnServerTest,TlsEnabledTest

@@ -1,0 +1,10 @@
+needs: [build]
+inputs: ['@server']
+modules: [{ java: { version: '21' } }]
+github: { name: 'Migration Tests (Case Sensitive DB) (24.0.4, mssql)', timeout-minutes: 45 }
+steps:
+  - it_setup
+  - run: ./mvnw clean install $SUREFIRE_RETRY -Pauth-server-quarkus -Pdb-mssql -Pauth-server-migration -Dtest=MigrationTest -Dmigration.mode=auto -Dmigrated.auth.server.version=24.0.4 -Dmigration.import.file.name=migration-realm-24.0.4.json -Dauth.server.ssl.required=false -Dauth.server.db.host=localhost -Dmssql.collation=Latin1_General_100_CS_AS_SC_UTF8 "-Dwebdriver.chrome.driver=$CHROMEWEBDRIVER/chromedriver" -f testsuite/integration-arquillian/pom.xml 2>&1 | misc/log/trimmer.sh
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Migration Tests (Case Sensitive DB) }

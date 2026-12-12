@@ -1,0 +1,10 @@
+provider: github
+
+input_groups:
+  # The server: every Maven module, the JS apps it bundles and the scripts the tests run.
+  server:
+    include: ['**']
+    exclude: ['docs/**/src/**', 'docs/**/*.adoc', 'operator/src/**', 'operator/scripts/**', 'skills/**', '.github/workflows/**', '/*.md']
+  js: ['js/**']
+
+unclaimed: ['docs/**', 'skills/**', '/*.md', '.github/**']

@@ -1,0 +1,2 @@
+# A Playwright job against the server the build packed.
+inputs: ['@server']

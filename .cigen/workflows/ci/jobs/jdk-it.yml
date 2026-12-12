@@ -1,0 +1,23 @@
+needs: [build]
+image: ${{ matrix.os }}
+inputs: ['@server']
+modules: [{ java: { version: '${{ matrix.version }}' } }]
+matrix: { os: [ubuntu-latest, windows-latest], version: ['21', '27'] }
+github: { name: 'Java Distribution IT/UT (${{ matrix.os }}, temurin, ${{ matrix.version }})', timeout-minutes: 100 }
+steps:
+  - it_setup
+  - run: ./mvnw install -e -pl testsuite/integration-arquillian/servers/auth-server/quarkus
+  - run: ./mvnw package -f tests/pom.xml -Dtest=JDKTestSuite
+  - run: |
+      TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh jdk`
+      echo "Tests: $TESTS"
+      if [ "$OSTYPE" == "msys" ]; then
+        ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus -Dtest=$TESTS "-Dwebdriver.chrome.driver=$ChromeWebDriver/chromedriver.exe" -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+      else
+        ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus -Dtest=$TESTS "-Dwebdriver.chrome.driver=$CHROMEWEBDRIVER/chromedriver" -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+      fi
+  - run: ./mvnw install -e -DskipTests -DskipExamples -DskipProtoLock=true
+  - run: ./mvnw test -pl "$(.github/scripts/find-modules-with-unit-tests.sh)"
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Java Distribution IT }

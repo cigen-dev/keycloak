@@ -1,0 +1,3 @@
+# The build's distribution, where the tests look for it.
+steps:
+  - run: mkdir -p quarkus/dist/target && cp keycloak-build/keycloak-*.tar.gz quarkus/dist/target/

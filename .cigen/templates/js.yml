@@ -1,0 +1,3 @@
+# A job on the JS workspace in js/, with pnpm installed.
+modules: [{ node: { path: js, version: '24.22.2' } }]
+inputs: ['@js']

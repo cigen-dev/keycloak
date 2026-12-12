@@ -1,0 +1,10 @@
+extends: it
+needs: [build]
+github: { name: SCIM IT, timeout-minutes: 45 }
+steps:
+  - it_setup
+  - dist_setup
+  - run: ./mvnw package -f scim/tests/pom.xml
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: SCIM IT }

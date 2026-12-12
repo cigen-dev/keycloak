@@ -1,0 +1,10 @@
+extends: it
+needs: [build]
+github: { name: SSF IT, timeout-minutes: 45 }
+steps:
+  - it_setup
+  - dist_setup
+  - run: ./mvnw package -f ssf/tests/pom.xml
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: SSF IT }

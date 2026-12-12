@@ -1,0 +1,99 @@
+needs:
+- build
+inputs:
+- '@server'
+- operator/**
+modules:
+- java:
+    version: '25'
+github:
+  name: Test OLM installation
+  timeout-minutes: 60
+steps:
+- name: Setup Minikube-Kubernetes
+  uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269
+  with:
+    minikube version: v1.38.0
+    kubernetes version: v1.35.0
+    github token: ${{ secrets.GITHUB_TOKEN }}
+    driver: docker
+    start args: --memory=4096 --addons=registry --insecure-registry=192.168.49.0/24
+- name: Install OPM / OC
+  uses: redhat-actions/openshift-tools-installer@37eb3cfb20ac2df6f0511ffa71cd917e4d49cabf
+  with:
+    opm: 4.16.4
+    oc: 4
+- name: Install OLM
+  working-directory: operator
+  run: ./scripts/install-olm.sh
+- name: Copy the Keycloak distribution
+  run: cp keycloak-build/keycloak-*.tar.gz quarkus/container/
+- name: Wait for Minikube registry
+  run: '# minikube start can return before the registry addon accepts connections on port 5000
+
+    kubectl -n kube-system wait --for=condition=ready pod -l kubernetes.io/minikube-addons=registry --timeout=120s
+
+    timeout 120 bash -c ''until curl -sf "http://$(minikube ip):5000/v2/" > /dev/null; do sleep 2; done''
+
+    '
+- name: Arrange OLM test installation
+  working-directory: operator
+  run: 'echo "Minikube IP $(minikube ip)"
+
+    eval $(minikube -p minikube docker-env)
+
+    REGISTRY=$(minikube ip):5000 ./scripts/olm-testing.sh ${GITHUB_SHA::6}
+
+    '
+- name: Deploy an example Keycloak and wait for it to be ready
+  working-directory: operator/scripts
+  run: "for file in ../target/kubernetes/*k8s.keycloak.org-v1.yml; do\n  name=$(basename \"$file\" -v1.yml)\n  ./check-crd-installed.sh ${name}\ndone\n./deploy-examples.sh\n"
+- name: Single namespace cleanup
+  working-directory: operator/scripts
+  run: ./undeploy-examples.sh
+- name: Arrange OLM test installation for all namespaces
+  working-directory: operator
+  run: 'kubectl patch operatorgroup og --type json --patch ''[{"op":"remove","path":"/spec/targetNamespaces"}]''
+
+    '
+- name: Deploy an example Keycloak in a different namespace and wait for it to be ready
+  working-directory: operator/scripts
+  run: 'kubectl create ns keycloak
+
+    ./deploy-examples.sh keycloak
+
+    ./undeploy-examples.sh keycloak
+
+    '
+- name: Install ServiceMonitor CRD
+  working-directory: operator
+  run: 'kubectl apply -f src/test/resources/service-monitor-crds.yml
+
+    ./scripts/check-crd-installed.sh servicemonitors
+
+    kubectl delete pod -l name=keycloak-operator
+
+    '
+- name: Deploy an example Keycloak with ServiceMonitor
+  working-directory: operator/scripts
+  run: './deploy-examples.sh keycloak
+
+    kubectl -n keycloak wait servicemonitor/example-kc --for=jsonpath=''{.metadata.name}'' --timeout=60s
+
+    '
+- name: Debug Custom Resources
+  if: failure()
+  run: 'kubectl get keycloaks -A -o yaml
+
+    kubectl get keycloakrealmimports -A -o yaml
+
+    '
+- name: Gather inspect report
+  if: failure()
+  run: oc adm inspect ns
+- name: Upload inspect report
+  if: failure()
+  uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+  with:
+    name: oc-inspect
+    path: inspect.*

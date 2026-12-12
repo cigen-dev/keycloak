@@ -1,0 +1,13 @@
+needs: [build]
+inputs: ['@server']
+modules: [{ java: { version: '25' } }, { node: { path: js, version: '24.22.2' } }]
+env: { RETRY_COUNT: '3', KC_BOOTSTRAP_ADMIN_USERNAME: admin, KC_BOOTSTRAP_ADMIN_PASSWORD: admin }
+github: { name: Keycloak Admin Client, timeout-minutes: 30 }
+steps:
+  - run:
+      name: Start Keycloak server
+      command: |
+        tar xfz keycloak-build/keycloak-999.0.0-SNAPSHOT.tar.gz
+        keycloak-999.0.0-SNAPSHOT/bin/kc.sh start-dev --http-port 8180 --features transient-users,oid4vc-vci,oid4vc-vci-rest-credential-offer,declarative-ui,quick-theme,spiffe,kubernetes-service-accounts,workflows,client-auth-federated,jwt-authorization-grant,client-admin-api:v2 &> ~/server.log &
+        curl --connect-timeout 5 --max-time 10 --retry 10 --retry-all-errors --retry-delay 10 --retry-max-time 120 -s -o /dev/null http://127.0.0.1:8180
+  - run: { command: pnpm --fail-if-no-match --filter @keycloak/keycloak-admin-client run test, working-directory: js }

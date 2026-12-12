@@ -1,0 +1,13 @@
+skip: planner
+triggers: { pushes: ['**', '!main', '!dependabot/**', '!copilot/**', '!tmp/**'], pull_requests: true, manual: true }
+github:
+  concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
+  defaults: { run: { shell: bash } }
+  permissions: { contents: read }
+  env:
+    SUREFIRE_RERUN_FAILING_COUNT: 2
+    SUREFIRE_RETRY: -Dsurefire.rerunFailingTestsCount=2
+    KC_TEST_GITHUB_SLOW_METHOD: '10'
+    KC_TEST_GITHUB_SLOW_CLASS: '60'
+    MAVEN_ARGS: -B -nsu -Daether.connector.http.connectionMaxTtl=25 -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.serviceUnavailable=429,502,503,504
+strict_inputs: false

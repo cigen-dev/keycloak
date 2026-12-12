@@ -1,0 +1,5 @@
+extends: js
+github: { name: Account UI, timeout-minutes: 30 }
+steps:
+  - run: { command: 'pnpm --fail-if-no-match --filter "@keycloak/keycloak-account-ui" lint', working-directory: js }
+  - run: { command: 'pnpm --fail-if-no-match --filter "@keycloak/keycloak-account-ui" build', working-directory: js }

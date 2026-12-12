@@ -1,0 +1,8 @@
+extends: js
+github: { name: UI Shared, timeout-minutes: 30 }
+steps:
+  - run: { command: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared lint, working-directory: js }
+  - run: { command: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared build, working-directory: js }
+  - run: { command: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 lint, working-directory: js }
+  - run: { command: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 build, working-directory: js }
+  - run: { command: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 test, working-directory: js }

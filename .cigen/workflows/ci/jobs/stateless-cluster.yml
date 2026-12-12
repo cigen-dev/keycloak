@@ -1,0 +1,11 @@
+extends: it
+needs: [build]
+env: { KC_TEST_SERVER_STATELESS: 'true' }
+github: { name: Clustering IT (Stateless), timeout-minutes: 30 }
+steps:
+  - it_setup
+  - dist_setup
+  - run: ./mvnw verify -pl tests/clustering
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Clustering IT (Stateless) }

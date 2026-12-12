@@ -1,0 +1,14 @@
+extends: it
+needs: [build]
+github: { name: WebAuthn IT, timeout-minutes: 45 }
+steps:
+  - it_setup
+  - uses: ./.github/actions/install-chrome
+  - run: |
+      TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh webauthn`
+      echo "Tests: $TESTS"
+      ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus -Dtest=$TESTS -Dbrowser=chrome "-Dwebdriver.chrome.driver=$CHROMEWEBDRIVER/chromedriver" -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+  - run: ./mvnw test -f tests/webauthn/pom.xml
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: WebAuthn IT }

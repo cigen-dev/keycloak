@@ -1,0 +1,42 @@
+needs:
+- build
+inputs:
+- '@server'
+- operator/**
+modules:
+- java:
+    version: '25'
+github:
+  name: Test remote (${{ matrix.suite }})
+  timeout-minutes: 120
+matrix:
+  suite:
+  - slow
+  - fast
+steps:
+- name: Set version
+  id: vars
+  run: echo "version_remote=0.0.1-${GITHUB_SHA::6}" >> $GITHUB_ENV
+- name: Setup Minikube-Kubernetes
+  uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269
+  with:
+    minikube version: v1.38.0
+    kubernetes version: v1.35.0
+    github token: ${{ secrets.GITHUB_TOKEN }}
+    driver: docker
+    start args: --addons=ingress --memory=4096 --cni calico --cpus=max
+- name: Copy the Keycloak distribution
+  run: cp keycloak-build/keycloak-*.tar.gz quarkus/container/
+- name: Build Keycloak Docker images
+  run: 'eval $(minikube -p minikube docker-env)
+
+    (cd quarkus/container && docker build --ulimit nofile=1024000:1024000 --build-arg KEYCLOAK_DIST=$(ls keycloak-*.tar.gz) . -t keycloak:$version_remote)
+
+    (cd operator && ./scripts/build-testing-docker-images.sh $version_remote keycloak custom-keycloak)
+
+    '
+- name: Test operator running in cluster
+  run: "declare -A PARAMS\nPARAMS[\"slow\"]=\"-Dkc.quarkus.tests.groups=slow\"\nPARAMS[\"fast\"]='-Dkc.quarkus.tests.groups=!slow'\n\neval $(minikube -p minikube docker-env)\n./mvnw install -Poperator -pl\
+    \ :keycloak-operator -am \\\n    -Dquarkus.container-image.build=true \\\n    -Dquarkus.kubernetes.image-pull-policy=IfNotPresent \\\n    -Dkc.operator.keycloak.image=keycloak:$version_remote \\\n \
+    \   -Dquarkus.kubernetes.env.vars.kc-operator-keycloak-image-pull-policy=Never \\\n    -Dtest.operator.custom.image=custom-keycloak:$version_remote \\\n    --no-transfer-progress -Dtest.operator.deployment=remote\
+    \ ${PARAMS[\"${{ matrix.suite }}\"]}\n"

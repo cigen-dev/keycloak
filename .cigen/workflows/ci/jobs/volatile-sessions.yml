@@ -1,0 +1,13 @@
+extends: it
+needs: [build]
+github: { name: Volatile Sessions IT, timeout-minutes: 150 }
+steps:
+  - it_setup
+  - run: |
+      TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh volatile-sessions`
+      echo "Tests: $TESTS"
+      ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus "-Dwebdriver.chrome.driver=$CHROMEWEBDRIVER/chromedriver" -Dauth.server.feature.disable=persistent-user-sessions -Dtest=$TESTS -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+  - run: ./mvnw package -f tests/pom.xml -Dtest=VolatileSessionsTestSuite
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Volatile Sessions IT }

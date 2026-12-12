@@ -1,0 +1,13 @@
+extends: it
+needs: [build]
+github: { name: Stateless IT, timeout-minutes: 150 }
+steps:
+  - it_setup
+  - run: |
+      TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh stateless`
+      echo "Tests: $TESTS"
+      ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus -Dauth.server.feature=stateless -Dtest=$TESTS -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+  - run: ./mvnw package -f tests/pom.xml -Dtest=StatelessTestSuite
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Stateless IT }

@@ -1,0 +1,6 @@
+extends: js
+github: { name: Admin UI, timeout-minutes: 30 }
+steps:
+  - run: { command: pnpm --fail-if-no-match --filter keycloak-admin-ui lint, working-directory: js }
+  - run: { command: pnpm --fail-if-no-match --filter keycloak-admin-ui test, working-directory: js }
+  - run: { command: pnpm --fail-if-no-match --filter keycloak-admin-ui build, working-directory: js }

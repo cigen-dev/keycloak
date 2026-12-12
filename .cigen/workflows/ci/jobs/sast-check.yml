@@ -1,0 +1,4 @@
+extends: java
+github: { name: SAST Check, timeout-minutes: 60 }
+steps:
+  - run: ./mvnw clean package -e --fail-at-end -am -DskipTests -Pcheckerframework -pl quarkus/dist

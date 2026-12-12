@@ -1,0 +1,40 @@
+inputs:
+- '@server'
+- operator/**
+modules:
+- java:
+    version: '25'
+github:
+  name: Helm chart install on Kubernetes
+  timeout-minutes: 45
+steps:
+- name: Install Helm
+  uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+  with:
+    version: v3.14.4
+- name: Setup Minikube-Kubernetes
+  uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269
+  with:
+    minikube version: v1.38.0
+    kubernetes version: v1.35.0
+    github token: ${{ secrets.GITHUB_TOKEN }}
+    driver: docker
+    start args: --memory=4096 --cpus=max
+- name: Build the operator image and Helm chart
+  run: "eval $(minikube -p minikube docker-env)\n./mvnw -B -Poperator -Pcluster-wide -pl :keycloak-operator -am package -DskipTests \\\n  -Dquarkus.container-image.build=true \\\n  -Dquarkus.container-image.tag=ci\
+    \ \\\n  -Dquarkus.kubernetes.image-pull-policy=IfNotPresent\n"
+- name: helm install
+  run: "set -euo pipefail\nkubectl create namespace keycloak-operator\nhelm install kc-op operator/target/helm/kubernetes/keycloak-operator-helm \\\n  --namespace keycloak-operator \\\n  --set operator.image=keycloak/keycloak-operator:ci\
+    \ \\\n  --wait --timeout 5m\n"
+- name: Verify the operator is running
+  run: "set -euo pipefail\nkubectl -n keycloak-operator rollout status deployment/keycloak-operator --timeout=300s\nfor crd in keycloaks keycloakrealmimports keycloakoidcclients keycloaksamlclients; do\n\
+    \  kubectl get crd \"${crd}.k8s.keycloak.org\"\ndone\nkubectl -n keycloak-operator get pods\n"
+- name: Dump operator diagnostics on failure
+  if: failure()
+  run: 'kubectl -n keycloak-operator get all || true
+
+    kubectl -n keycloak-operator describe deployment/keycloak-operator || true
+
+    kubectl -n keycloak-operator logs deployment/keycloak-operator --tail=300 || true
+
+    '

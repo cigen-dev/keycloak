@@ -1,0 +1,12 @@
+needs: [build]
+inputs: ['@server']
+modules: [{ java: { version: '21' } }]
+matrix: { mode: [non-strict, strict] }
+github: { name: 'FIPS IT (${{ matrix.mode }})', timeout-minutes: 60 }
+steps:
+  - it_setup
+  - run: cd .github/fake_fips && make && sudo insmod fake_fips.ko
+  - run: docker run --rm --workdir /github/workspace -e "SUREFIRE_RERUN_FAILING_COUNT" -e "MAVEN_ARGS" -v "${{ github.workspace }}":"/github/workspace" -v "$HOME/.m2":"/root/.m2" registry.access.redhat.com/ubi9/ubi:latest .github/scripts/run-fips-it.sh ${{ matrix.mode }}
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: FIPS IT }

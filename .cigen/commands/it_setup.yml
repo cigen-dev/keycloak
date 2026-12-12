@@ -1,0 +1,10 @@
+# The build's org.keycloak Maven artifacts, unpacked into ~/.m2, and Keycloak's test hostnames.
+steps:
+  - uses: ./.github/actions/update-hosts
+  - run:
+      name: Extract Keycloak Maven artifacts
+      command: |
+        if [ "$RUNNER_OS" == "Windows" ]; then
+          which zstd > /dev/null || choco install zstandard
+        fi
+        tar -C ~/ --use-compress-program="zstd -d" -xf keycloak-build/m2-keycloak.tzts

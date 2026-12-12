@@ -1,0 +1,6 @@
+extends: it
+needs: [build]
+github: { name: SSSD, timeout-minutes: 30 }
+steps:
+  - it_setup
+  - run: .github/scripts/run-ipa.sh "${{ github.workspace }}"

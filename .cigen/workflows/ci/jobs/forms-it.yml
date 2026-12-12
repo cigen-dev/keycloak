@@ -1,0 +1,16 @@
+extends: it
+needs: [build]
+matrix: { browser: [chrome, firefox] }
+github: { name: 'Forms IT (${{ matrix.browser }})', timeout-minutes: 75 }
+steps:
+  - it_setup
+  - uses: ./.github/actions/install-chrome
+    if: matrix.browser == 'chrome'
+  - run: |
+      TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh forms`
+      echo "Tests: $TESTS"
+      ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus -Dtest=$TESTS -Dbrowser=${{ matrix.browser }} -f testsuite/integration-arquillian/tests/base/pom.xml 2>&1 | misc/log/trimmer.sh
+  - run: ./mvnw package -f tests/pom.xml -Dkc.test.browser=${{ matrix.browser }}-headless -Dtest=FormsTestSuite
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Forms IT }

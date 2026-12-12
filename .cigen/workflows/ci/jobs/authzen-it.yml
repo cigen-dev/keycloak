@@ -1,0 +1,10 @@
+extends: it
+needs: [build]
+github: { name: AuthZen IT, timeout-minutes: 45 }
+steps:
+  - it_setup
+  - dist_setup
+  - run: ./mvnw package -f authzen/tests/pom.xml
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: AuthZen IT }

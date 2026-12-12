@@ -1,0 +1,3 @@
+# A job on JDK 25 with Maven's repository cached, on the server's sources.
+modules: [{ java: { version: '25' } }]
+inputs: ['@server']

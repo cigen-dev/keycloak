@@ -1,0 +1,15 @@
+extends: it
+needs: [build]
+github: { name: Adapter IT, timeout-minutes: 40 }
+steps:
+  - it_setup
+  - run: ./mvnw install -DskipTests -f distribution/pom.xml
+  - run: ./mvnw install -DskipTests -Pbuild-app-servers -f testsuite/integration-arquillian/servers/app-server/pom.xml
+    id: build-app-servers
+  - run: ./mvnw test $SUREFIRE_RETRY -Pauth-server-quarkus -Papp-server-wildfly '-Dtest=org.keycloak.testsuite.adapter.**' -Dapp.server.ssl.required=true -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+  - run: ./mvnw test $SUREFIRE_RETRY -Pfirefox-strict-cookies -Pauth-server-quarkus -Papp-server-wildfly '-Dtest=org.keycloak.testsuite.adapter.**' -Dapp.server.ssl.required=true "-Dwebdriver.gecko.driver=$GECKOWEBDRIVER/geckodriver" -Dsurefire.reportNameSuffix=strict-cookies -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+    if: ${{ !cancelled() && steps.build-app-servers.conclusion == 'success' }}
+  - uses: ./.github/actions/upload-flaky-tests
+    if: ${{ !cancelled() }}
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Adapter IT }

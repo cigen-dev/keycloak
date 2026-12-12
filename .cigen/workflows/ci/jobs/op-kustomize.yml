@@ -1,0 +1,68 @@
+needs:
+- build
+inputs:
+- '@server'
+- operator/**
+modules:
+- java:
+    version: '25'
+github:
+  name: Test kustomize installation
+  timeout-minutes: 60
+steps:
+- name: Set version
+  id: vars
+  run: echo "version_remote=0.0.1-${GITHUB_SHA::6}" >> $GITHUB_ENV
+- name: Setup Minikube-Kubernetes
+  uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269
+  with:
+    minikube version: v1.38.0
+    kubernetes version: v1.35.0
+    github token: ${{ secrets.GITHUB_TOKEN }}
+    driver: docker
+    start args: --memory=4096 --addons=registry --insecure-registry=192.168.49.0/24
+- name: Install OPM / OC
+  uses: redhat-actions/openshift-tools-installer@37eb3cfb20ac2df6f0511ffa71cd917e4d49cabf
+  with:
+    opm: 4.16.4
+    oc: 4
+- name: Copy the Keycloak distribution
+  run: cp keycloak-build/keycloak-*.tar.gz quarkus/container/
+- name: Build Keycloak Docker image
+  run: 'eval $(minikube -p minikube docker-env)
+
+    (cd quarkus/container && docker build --ulimit nofile=1024000:1024000 --build-arg KEYCLOAK_DIST=$(ls keycloak-*.tar.gz) . -t keycloak:$version_remote)
+
+    '
+- name: Arrange kustomize test installation for own namespace
+  run: "kubectl create ns keycloak-own\n\neval $(minikube -p minikube docker-env)\n./mvnw install -Poperator -pl :keycloak-operator -am \\\n    -Dquarkus.container-image.build=true \\\n    -Dquarkus.kubernetes.image-pull-policy=IfNotPresent\
+    \ \\\n    -Dkc.operator.keycloak.image=keycloak:$version_remote \\\n    -Dquarkus.kubernetes.env.vars.kc-operator-keycloak-image-pull-policy=Never \\\n    --no-transfer-progress -DskipTests -Dkustomize.namespace=keycloak-own\n\
+    \nkubectl apply -k operator/target/kubernetes\n"
+- name: Deploy an example Keycloak and wait for it to be ready
+  working-directory: operator/scripts
+  run: "for file in ../target/kubernetes/*k8s.keycloak.org-v1.yml; do\n  name=$(basename \"$file\" -v1.yml)\n  ./check-crd-installed.sh ${name}\ndone\n./deploy-examples.sh keycloak-own\n./undeploy-examples.sh\
+    \ keycloak-own\nkubectl delete ns keycloak-own\n"
+- name: Arrange kustomize test installation for all namespaces
+  run: "kubectl create ns keycloak-operator\n\neval $(minikube -p minikube docker-env)\n./mvnw install -Poperator -Pcluster-wide -pl :keycloak-operator -am \\\n    -Dquarkus.container-image.build=true \\\
+    \n    -Dquarkus.kubernetes.image-pull-policy=IfNotPresent \\\n    -Dkc.operator.keycloak.image=keycloak:$version_remote \\\n    -Dquarkus.kubernetes.env.vars.kc-operator-keycloak-image-pull-policy=Never\
+    \ \\\n    --no-transfer-progress -DskipTests\n\nkubectl apply -k operator/target/kubernetes\n"
+- name: Deploy an example Keycloak and wait for it to be ready
+  working-directory: operator/scripts
+  run: "for file in ../target/kubernetes/*k8s.keycloak.org-v1.yml; do\n  name=$(basename \"$file\" -v1.yml)\n  ./check-crd-installed.sh ${name}\ndone\nkubectl create ns keycloak\n./deploy-examples.sh keycloak\n\
+    ./undeploy-examples.sh keycloak\n  \n"
+- name: Debug Custom Resources
+  if: failure()
+  run: 'kubectl get keycloaks -A -o yaml
+
+    kubectl get keycloakrealmimports -A -o yaml
+
+    '
+- name: Gather inspect report
+  if: failure()
+  run: oc adm inspect ns
+- name: Upload inspect report
+  if: failure()
+  uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+  with:
+    name: oc-inspect
+    path: inspect.*

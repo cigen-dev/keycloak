@@ -1,0 +1,8 @@
+extends: it
+needs: [build]
+image: ${{ matrix.os }}
+matrix: { os: [ubuntu-latest, windows-latest] }
+github: { name: 'Quarkus UT (${{ matrix.os }})', timeout-minutes: 15 }
+steps:
+  - it_setup
+  - run: ./mvnw test -B -f quarkus/pom.xml -pl '!tests,!tests/junit5,!tests/integration,!dist'

@@ -1,0 +1,9 @@
+extends: it
+needs: [build]
+github: { name: HTTP Client v2 IT, timeout-minutes: 75 }
+steps:
+  - it_setup
+  - run: ./mvnw package -f tests/pom.xml -Dtest=HttpClientV2TestSuite
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: HTTP Client v2 IT }

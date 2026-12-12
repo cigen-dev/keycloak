@@ -1,0 +1,11 @@
+extends: it
+needs: [build]
+matrix: { suite: [Base1TestSuite, Base2TestSuite, Base3TestSuite, Base4TestSuite] }
+github: { name: 'Base IT (new) (${{ matrix.suite }})', timeout-minutes: 60 }
+steps:
+  - it_setup
+  - dist_setup
+  - run: ./mvnw package -f tests/pom.xml -Dtest=${{ matrix.suite }}
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Base IT (new) }

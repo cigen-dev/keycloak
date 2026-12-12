@@ -1,0 +1,52 @@
+inputs:
+- '@server'
+- operator/**
+modules:
+- java:
+    version: '25'
+github:
+  name: Helm chart lint and smoke render
+  timeout-minutes: 30
+steps:
+- name: Install Helm
+  uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+  with:
+    version: v3.14.4
+- name: Generate the Helm chart
+  run: ./mvnw -B -Poperator -Pcluster-wide -pl :keycloak-operator -am package -DskipTests
+- name: helm lint
+  run: helm lint operator/target/helm/kubernetes/keycloak-operator-helm
+- name: helm template — default
+  run: "set -euo pipefail\nout=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm)\n# Default install ships one CRD per CR class (Keycloak, KeycloakRealmImport,\n# KeycloakOIDCClient,\
+    \ KeycloakSAMLClient) plus the operator's Deployment.\ncrds=$(grep -cE '^kind: \"?CustomResourceDefinition\"?$' <<<\"$out\" || true)\nif [ \"$crds\" -ne 4 ]; then echo \"expected 4 CRDs, got $crds\"\
+    ; exit 1; fi\ngrep -qE '^kind: Deployment$' <<<\"$out\"\n# Cluster-wide install binds the controllers via ClusterRoleBinding.\ngrep -qE '^kind: ClusterRoleBinding$' <<<\"$out\"\n# No resource should\
+    \ be rendered twice (kind+name+namespace must be unique).\ndupes=$(echo \"$out\" | awk '\n  /^kind:/{k=$2} /^  name:/{n=$2} /^  namespace:/{ns=$2}\n  /^---/{if(k&&n)print k\"/\"ns\"/\"n; k=n=ns=\"\"\
+    }\n  END{if(k&&n)print k\"/\"ns\"/\"n}' | sort | uniq -d)\nif [ -n \"$dupes\" ]; then echo \"duplicate resources rendered:\"; echo \"$dupes\"; exit 1; fi\n"
+- name: helm template — release namespace
+  run: 'set -euo pipefail
+
+    out=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm --namespace custom-namespace)
+
+    # Every ServiceAccount subject of a ClusterRoleBinding must use the release namespace.
+
+    ns=$(echo "$out" | yq -N ''select(.kind == "ClusterRoleBinding") | .subjects[] | select(.kind == "ServiceAccount") | .namespace'' | sort -u)
+
+    if [ "$ns" != "custom-namespace" ]; then echo "expected subject namespace custom-namespace, got: $ns"; exit 1; fi
+
+    '
+- name: helm template — resources and scheduling values
+  run: "set -euo pipefail\nout=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm \\\n  --set operator.resources.limits.cpu=null \\\n  --set operator.nodeSelector.pool=ops \\\n\
+    \  --set 'operator.tolerations[0].key=dedicated' \\\n  --set 'operator.tolerations[0].operator=Exists' \\\n  --set 'operator.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight=100'\
+    \ \\\n  --set 'operator.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey=kubernetes.io/hostname')\nspec=$(echo \"$out\" | yq -N 'select(.kind ==\
+    \ \"Deployment\") | .spec.template.spec')\n# A request or limit set to null is dropped (no empty `cpu:` key); the others keep their defaults.\ntest \"$(yq '.containers[0].resources.limits | has(\"cpu\"\
+    )' <<<\"$spec\")\" = \"false\"\ntest \"$(yq '.containers[0].resources.limits.memory' <<<\"$spec\")\" != \"null\"\ntest \"$(yq '.nodeSelector.pool' <<<\"$spec\")\" = \"ops\"\ntest \"$(yq '.tolerations[0].key'\
+    \ <<<\"$spec\")\" = \"dedicated\"\ntest \"$(yq '.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight' <<<\"$spec\")\" = \"100\"\n# Scheduling settings are not rendered\
+    \ unless set.\ndefault_spec=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm | yq -N 'select(.kind == \"Deployment\") | .spec.template.spec')\ntest \"$(yq 'has(\"affinity\"\
+    ) or has(\"nodeSelector\") or has(\"tolerations\")' <<<\"$default_spec\")\" = \"false\"\n"
+- name: helm template — crds.enabled=false
+  run: "set -euo pipefail\nout=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm --set crds.enabled=false)\n# CRDs are excluded; everything else still renders.\nif grep -qE '^kind:\
+    \ \"?CustomResourceDefinition\"?$' <<<\"$out\"; then\n  echo \"expected no CRDs with crds.enabled=false\"; exit 1\nfi\ndeployments=$(grep -cE '^kind: Deployment$' <<<\"$out\" || true)\nif [ \"$deployments\"\
+    \ -ne 1 ]; then echo \"expected 1 Deployment, got $deployments\"; exit 1; fi\n"
+- name: helm template — resource overrides
+  run: "set -euo pipefail\nout=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm \\\n  --set-string operator.resources.limits.cpu=1500m \\\n  --set-string operator.resources.limits.memory=1Gi)\n\
+    resources=$(grep -A4 'resources:' <<<\"$out\")\ngrep -q 'cpu: 1500m' <<<\"$resources\"\ngrep -q 'memory: 1Gi' <<<\"$resources\"\n"

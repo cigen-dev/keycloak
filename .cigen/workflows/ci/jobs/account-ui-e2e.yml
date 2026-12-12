@@ -1,0 +1,25 @@
+extends: e2e
+modules: [{ java: { version: '25' } }, { node: { path: js, version: '24.22.2' } }, { playwright: { path: js/apps/account-ui } }]
+needs: [build]
+env: { KC_BOOTSTRAP_ADMIN_USERNAME: admin, KC_BOOTSTRAP_ADMIN_PASSWORD: admin, KC_BOOTSTRAP_ADMIN_CLIENT_ID: temporary-admin-service, KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: temporary-admin-service }
+github: { name: 'Account UI E2E (chromium)', timeout-minutes: 90 }
+steps:
+  - run:
+      name: Start Keycloak server
+      command: |
+        tar xfz keycloak-build/keycloak-999.0.0-SNAPSHOT.tar.gz
+        keycloak-999.0.0-SNAPSHOT/bin/kc.sh start-dev --features=transient-users,oid4vc-vci,client-admin-api:v2 &> ~/server.log &
+  - run: curl --connect-timeout 5 --max-time 10 --retry 10 --retry-all-errors --retry-delay 10 --retry-max-time 120 -s -o /dev/null http://127.0.0.1:8080
+  - run: { command: 'pnpm --fail-if-no-match --filter "@keycloak/keycloak-account-ui" test -- --project=chromium', working-directory: js }
+  - uses: ./.github/actions/playwright-summary
+    if: '!cancelled()'
+    with: { workspace-dir: account-ui, title: Account UI E2E (chromium) }
+  - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+    if: '!cancelled()'
+    with: { name: account-ui-playwright-results-chromium, path: js/apps/account-ui/playwright-results.json, if-no-files-found: ignore, retention-days: 1 }
+  - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+    if: failure()
+    with: { name: account-ui-playwright-report-chromium, path: js/apps/account-ui/playwright-report, retention-days: 7 }
+  - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+    if: failure()
+    with: { name: account-ui-server-log-chromium, path: ~/server.log, retention-days: 7 }

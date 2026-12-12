@@ -1,0 +1,6 @@
+inputs: ['testsuite/**', '.github/actions/testsuite-deprecation-check/**']
+always_run: true
+github: { name: Testsuite Deprecation Check, timeout-minutes: 10 }
+steps:
+  - uses: ./.github/actions/testsuite-deprecation-check
+    with: { token: '${{ secrets.GITHUB_TOKEN }}' }

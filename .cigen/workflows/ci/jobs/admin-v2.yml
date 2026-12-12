@@ -1,0 +1,6 @@
+extends: it
+needs: [build]
+github: { name: Admin v2, timeout-minutes: 20 }
+steps:
+  - it_setup
+  - run: ./mvnw verify -pl rest/admin-v2/tests/pom.xml

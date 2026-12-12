@@ -1,0 +1,15 @@
+extends: it
+needs: [build]
+image: ${{ matrix.os }}
+matrix:
+  - { os: ubuntu-latest, suite: zip-slow, params: '-Dkc.quarkus.tests.groups=slow -Dkc.quarkus.tests.aot=true' }
+  - { os: ubuntu-latest, suite: zip-fast, params: '-Dkc.quarkus.tests.groups=!slow -Dkc.quarkus.tests.aot=true' }
+  - { os: ubuntu-latest, suite: storage, params: -Ptest-database }
+  - { os: windows-latest, suite: win, params: -Dkc.quarkus.tests.groups=win }
+env: { MAVEN_OPTS: -Xmx1536m }
+github: { name: 'Quarkus IT (${{ matrix.os }}, ${{ matrix.suite }})', timeout-minutes: 115 }
+steps:
+  - it_setup
+  - uses: ./.github/actions/prunsrv-setup
+    if: runner.os == 'Windows'
+  - run: ./mvnw test -pl quarkus/tests/integration ${{ matrix.params }} 2>&1 | misc/log/trimmer.sh

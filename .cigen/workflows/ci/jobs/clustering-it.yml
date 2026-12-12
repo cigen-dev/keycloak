@@ -1,0 +1,12 @@
+extends: it
+needs: [build]
+env: { MAVEN_OPTS: -Xmx1536m }
+github: { name: Clustering IT, timeout-minutes: 45 }
+steps:
+  - it_setup
+  - dist_setup
+  - run: ./mvnw test $SUREFIRE_RETRY -Pauth-server-cluster-quarkus,db-postgres "-Dwebdriver.chrome.driver=$CHROMEWEBDRIVER/chromedriver" -Dsession.cache.owners=2 '-Dtest=**.cluster.**' -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+  - run: ./mvnw verify -pl tests/clustering -Dtest=ClusterTestSuite
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Clustering IT }

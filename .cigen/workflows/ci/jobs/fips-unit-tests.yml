@@ -1,0 +1,5 @@
+extends: java
+github: { name: FIPS UT, timeout-minutes: 20 }
+steps:
+  - run: cd .github/fake_fips && make && sudo insmod fake_fips.ko
+  - run: docker run --rm --workdir /github/workspace -e "MAVEN_ARGS" -v "${{ github.workspace }}":"/github/workspace" -v "$HOME/.m2":"/root/.m2" registry.access.redhat.com/ubi9/ubi:latest .github/scripts/run-fips-ut.sh

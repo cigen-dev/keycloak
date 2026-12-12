@@ -1,0 +1,9 @@
+extends: it
+needs: [build]
+github: { name: Store Model Tests, timeout-minutes: 75 }
+steps:
+  - it_setup
+  - run: testsuite/model/test-all-profiles.sh $SUREFIRE_RETRY
+  - uses: ./.github/actions/upload-flaky-tests
+    env: { GH_TOKEN: '${{ github.token }}' }
+    with: { job-name: Store Model Tests }

@@ -1,0 +1,38 @@
+extends: java
+artifacts: [{ path: keycloak-build }]
+github: { name: Build, timeout-minutes: 60 }
+steps:
+  - run: tests/base/check-base-suites.sh
+  - run:
+      name: Check old testsuite lists
+      command: |
+        cd testsuite/integration-arquillian/tests/base/testsuites
+        ./base-suite.sh 1 > /dev/null
+        for f in *-suite; do
+          [ "$f" == "base-suite" ] || ./suite.sh "${f%-suite}" > /dev/null
+        done
+  - run: ./mvnw install -V -e -DskipTests -DskipExamples -DcommitProtoLockChanges=true
+  - run:
+      name: Pack the artifacts the test jobs take
+      command: |
+        mkdir -p keycloak-build
+        tar -C ~/ --use-compress-program zstd -cf keycloak-build/m2-keycloak.tzts --exclude '*.tar.gz' .m2/repository/org/keycloak
+        cp quarkus/dist/target/keycloak-*.tar.gz keycloak-build/
+  - run:
+      name: Pre-fetch dependencies for later jobs
+      if: steps.maven_cache.outputs.cache-hit != 'true'
+      command: |
+        ./mvnw dependency:resolve dependency:resolve-plugins -e -DskipExamples -DexcludeGroupIds=org.keycloak -Dsilent=true
+        SUREFIRE_VER=$(./mvnw help:evaluate -Dexpression=version.surefire.plugin -q -DforceStdout)
+        ./mvnw dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:${SUREFIRE_VER}
+        JUNIT5_VER=$(./mvnw help:evaluate -Dexpression=junit5.version -q -DforceStdout -pl testsuite/integration-arquillian/tests/base)
+        ./mvnw dependency:get -Dartifact=org.junit.jupiter:junit-jupiter-engine:${JUNIT5_VER}
+        ./mvnw dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:1.${JUNIT5_VER#5.}
+        ./mvnw install -DskipTests -f distribution/pom.xml
+        ./mvnw install -DskipTests -Pbuild-app-servers -f testsuite/integration-arquillian/servers/app-server/pom.xml
+        ./mvnw install -DskipTests -Poperator -pl :keycloak-operator -am
+  - run: ./mvnw -Pspotless spotless:check
+  - run:
+      name: Check for unstaged proto.lock files
+      if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.base.ref, 'release/')
+      command: git diff --name-only --exit-code -- "**/proto.lock"
